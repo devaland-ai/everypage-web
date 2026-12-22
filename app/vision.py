@@ -26,9 +26,9 @@ from . import llm
 
 ENABLED = os.environ.get("EVERYPAGE_VISION", "1") == "1"
 READINGS = 3
-# (dpi, temperature): a second resolution and a non-zero temperature make the looks independent enough that a
+# (dpi, temperature): a second resolution (lower, never higher: memory) and a non-zero temperature make the looks independent enough that a
 # guess shows up as a disagreement. Measured 22.12.2026: identical on the clear page, all different on the blurred one.
-LOOKS = [(150, 0.0), (150, 0.8), (200, 0.8)]
+LOOKS = [(150, 0.0), (150, 0.8), (120, 0.8)]   # 22.12: 200 dpi crashed pdftoppm in the container on a patterned page
 
 PROMPT = """Transcribe all the text on this document page exactly as written, line by line.
 If the page is rotated, read it in its correct orientation.

@@ -161,7 +161,8 @@ def read_pdf(pdf, on_page=None, thumbs_dir=None, lang="en", vision_ok=True):
     total = page_count(pdf)
     pages = []
     usage = {}
-    with tempfile.TemporaryDirectory() as tmp:
+    # 22.12.2026: page images go in the work folder (400 MB in the container), not /tmp (64 MB)
+    with tempfile.TemporaryDirectory(dir=os.environ.get("EVERYPAGE_WORK") or None) as tmp:
         for n in range(1, total + 1):
             page = read_page(pdf, n, tmp, lang, vision_counter=usage, vision_ok=vision_ok)
             if thumbs_dir:
