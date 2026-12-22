@@ -49,6 +49,7 @@ table{border-collapse:collapse;width:100%;min-width:520px;font-size:15px}
 th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
 th{background:var(--raised);font-size:15px;font-weight:700;color:var(--muted)}
 tr:last-child td{border-bottom:0}
+td.note{white-space:normal;font-size:15px;overflow-wrap:anywhere}
 .pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:14px;font-weight:700}
 .pill.ok{background:var(--okbg);color:var(--ok);border:1px solid var(--okline)}
 .pill.bad{background:var(--cantbg);color:var(--cant);border:1px solid var(--cantline)}
@@ -204,7 +205,7 @@ footer .wrap{padding-top:18px}
       var row="<tr><td>"+p.n+"</td><td>"+esc(how)+"</td><td>"+p.chars+"</td><td>"+p.legibility.toFixed(2)+"</td><td><span class='pill "+(ok?"ok":"bad")+"'>"+(ok?"read":(p.status==="uncertain"?"not trusted":"could not be read"))+"</span></td></tr>";
       // 22.12.2026: where the vision readings disagree, the person sees on which words, so the doubt is visible, not hidden
       if(p.status==="uncertain"&&v&&v.disagree&&v.disagree.length)
-        row+="<tr><td></td><td colspan='4' class='small'>The readings disagree on: "+v.disagree.map(function(d){return esc(d.join(" / "))}).join("; ")+". Nothing from this page is used.</td></tr>";
+        row+="<tr><td></td><td colspan='4' class='note'>The readings disagree on: "+v.disagree.map(function(d){return esc(d.join(" / "))}).join("; ")+". Nothing from this page is used.</td></tr>";
       return row;
     }).join("");
     if(d.status==="reading"||d.status==="queued"){
@@ -279,6 +280,10 @@ footer .wrap{padding-top:18px}
       if(r.unreadable&&r.unreadable.length) w.push("page"+(r.unreadable.length>1?"s ":" ")+r.unreadable.join(", ")+" could not be read");
       if(r.model_failed&&r.model_failed.length) w.push("page"+(r.model_failed.length>1?"s ":" ")+r.model_failed.join(", ")+" could not be examined by the model just now");
       why+="<p>Nothing was found on the pages that were read, but "+esc(w.join(", and "))+". The answer may be on a page nobody has read yet.</p>";
+      // 22.12.2026: "check page 6 by eye" now shows the page, so the person can start looking at once
+      (r.unreadable||[]).slice(0,3).forEach(function(n){
+        why+="<div class='ev'><img loading='lazy' alt='Preview of page "+n+", which could not be read' src='/api/doc/"+encodeURIComponent(doc.id)+"/page/"+n+".png'><div><div class='where'>Page "+n+"</div><p>This page could not be read, so nothing from it was used. Open it and look.</p></div></div>";
+      });
     }
     if(r.rejected&&r.rejected.length) why+="<p class='small'>"+r.rejected.length+" quote"+(r.rejected.length>1?"s":"")+" the model offered "+(r.rejected.length>1?"were":"was")+" not on the page it named and "+(r.rejected.length>1?"were":"was")+" discarded.</p>";
     // 20.10.2026 (judges' webinar, "a baseline comparison"): what a tool that reads only the text layer would have seen
