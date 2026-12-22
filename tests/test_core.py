@@ -106,3 +106,40 @@ def test_unknown_language_is_refused_not_guessed():
     from app.ingest import read_pdf
     with pytest.raises(ValueError):
         read_pdf("/nonexistent.pdf", lang="xx")
+
+
+# 22.12.2026: pages read by the vision model, three independent readings (app/vision.py).
+from app import vision
+
+
+def vdoc(readings, status):
+    p = {"n": 1, "status": status, "text": readings[0], "readings": readings, "method": "vision"}
+    bad = [1] if status != "ok" else []
+    return {"pages": [p], "total": 1, "readable": 1 - len(bad), "unreadable": bad, "uncertain": [1] if status == "uncertain" else []}
+
+
+def test_vision_quote_must_be_in_every_reading():
+    a = "Taxes remain unpaid in the total amount of $118,436."
+    b = "Taxes remain unpaid in the total amount of $618,450."
+    d = vdoc([a, a, b], "ok")     # even on a page counted as read, a quote missing from one reading is thrown away
+    r = ask_mod.ask(d, "unpaid taxes?", generate=fake({1: {"relevant": True, "quotes": [a]}}))
+    assert r["verdict"] == NOT_FOUND and not r["evidence"] and r["rejected"]
+
+
+def test_vision_quote_in_all_readings_is_found():
+    t = "Taxes remain unpaid in the total amount of $18,450."
+    r = ask_mod.ask(vdoc([t, t, t], "ok"), "unpaid taxes?", generate=fake({1: {"relevant": True, "quotes": [t]}}))
+    assert r["verdict"] == FOUND and r["evidence"][0]["method"] == "vision"
+
+
+def test_uncertain_page_is_never_used_and_never_gives_not_found():
+    t = "The Seller shall pay this amount in full before closing."
+    d = vdoc([t, t + " more", t], "uncertain")
+    r = ask_mod.ask(d, "who pays?", generate=fake({1: {"relevant": True, "quotes": [t]}}))
+    assert r["verdict"] == CANNOT_SAY and not r["evidence"] and r["examined"] == 0
+
+
+def test_disagreements_name_the_variants():
+    d = vision.disagreements(["amount of $118,436 paid", "amount of $118,636 paid", "amount of $618,450 paid"])
+    assert d == [["$118,436", "$118,636", "$618,450"]]
+    assert vision.disagreements(["same text", "same  text", "Same text."]) == []

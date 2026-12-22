@@ -8,6 +8,8 @@ import re
 import subprocess
 import tempfile
 
+from . import vision
+
 MIN_TEXT_CHARS = 40      # below this a page's text layer is treated as absent
 MIN_LEGIBILITY = 0.18    # share of tokens that are everyday words of the language
 OCR_DPI = int(os.environ.get("EVERYPAGE_OCR_DPI", "300"))
@@ -116,7 +118,7 @@ def thumbnail(pdf, n, out_png):
     _run(["pdftoppm", "-r", str(THUMB_DPI), "-png", "-f", str(n), "-l", str(n), "-singlefile", pdf, base])
 
 
-def read_page(pdf, n, tmp, lang="en"):
+def read_page(pdf, n, tmp, lang="en", vision_counter=None, vision_ok=True):
     page = {"n": n, "method": None, "rotation": 0, "legibility": 0.0, "chars": 0,
             "status": "unreadable", "text": "", "error": None}
     try:
@@ -131,18 +133,37 @@ def read_page(pdf, n, tmp, lang="en"):
             page["status"] = "ok"
     except Exception as e:  # a page that failed is reported, never silently dropped
         page["error"] = str(e)[:300]
+    if page["status"] != "ok" and vision_ok and vision.ENABLED and os.environ.get("NEBIUS_API_KEY"):
+        _look(pdf, n, tmp, page, vision_counter)
     return page
 
 
-def read_pdf(pdf, on_page=None, thumbs_dir=None, lang="en"):
+def _look(pdf, n, tmp, page, counter):
+    """22.12.2026: OCR could not read this page, so the vision model looks at it, three times (see vision.py)."""
+    try:
+        v = vision.read_page(pdf, n, tmp, counter=counter)
+    except Exception as e:
+        page["vision"] = {"error": str(e)[:200]}    # still unreadable, and the page says why
+        return
+    page["vision"] = {"readings": len(v["readings"]), "disagree": v["disagree"]}
+    if v["illegible"]:
+        page["vision"]["illegible"] = True          # the model itself says it cannot read the page
+        return
+    page.update(method="vision", text=v["readings"][0], readings=v["readings"], rotation=0,
+                chars=len(v["readings"][0]), legibility=round(legibility(v["readings"][0]), 2),
+                status="uncertain" if v["disagree"] else "ok")
+
+
+def read_pdf(pdf, on_page=None, thumbs_dir=None, lang="en", vision_ok=True):
     """Return {'pages': [...], 'total', 'readable', 'unreadable': [n, ...]}. on_page(page, total) per page."""
     if lang not in LANGS:
         raise ValueError("Unknown document language.")
     total = page_count(pdf)
     pages = []
+    usage = {}
     with tempfile.TemporaryDirectory() as tmp:
         for n in range(1, total + 1):
-            page = read_page(pdf, n, tmp, lang)
+            page = read_page(pdf, n, tmp, lang, vision_counter=usage, vision_ok=vision_ok)
             if thumbs_dir:
                 try:
                     thumbnail(pdf, n, os.path.join(thumbs_dir, "p%d.png" % n))
@@ -151,5 +172,9 @@ def read_pdf(pdf, on_page=None, thumbs_dir=None, lang="en"):
             pages.append(page)
             if on_page:
                 on_page(page, total)
+    # An "uncertain" page (vision readings that disagree) is NOT read: nothing from it is used, it keeps the verdict
+    # at CANNOT SAY like any unreadable page, and the words the readings disagree on are shown to the person.
     bad = [p["n"] for p in pages if p["status"] != "ok"]
-    return {"pages": pages, "total": total, "readable": total - len(bad), "unreadable": bad}
+    uncertain = [p["n"] for p in pages if p["status"] == "uncertain"]
+    return {"pages": pages, "total": total, "readable": total - len(bad), "unreadable": bad, "uncertain": uncertain,
+            "usage": usage}

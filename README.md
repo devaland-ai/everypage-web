@@ -30,6 +30,28 @@ The model is never allowed to say "it is not in the document". Only the code can
 
 Text inside a page is treated as untrusted data: the prompt tells the model not to follow instructions found in it, and an injected instruction cannot produce a quote that passes verification.
 
+## Pages OCR cannot read: the vision model looks, three times (added 22 December 2026)
+
+Some pages defeat OCR completely: handwriting, writing on patterned security paper, a phone photo with a shadow across it. Until this update such a page was reported as unreadable and the verdict stayed CANNOT SAY. Now the same model, Nemotron 3.5 Super VL, looks at the page image.
+
+But a vision model asked to read a page nobody can read does not say so. It writes a confident transcript. Measured on the blurred sample page: four looks gave four different amounts ($118,436, $118,636, $118,450 and $618,450; the page says $18,450), and not one marked anything as illegible. One look is a guess.
+
+So the page is read three times, independently (two resolutions, two temperatures), and the code compares the three readings word by word:
+
+- **Every reading agrees:** the page counts as read, labelled "read by the vision model, 3 of 3 readings agree". A quote from it must be literally in all three readings, and its page image is shown beside it so a person can look.
+- **The readings disagree anywhere:** nothing from the page is used, not even a sentence all three share, because on the blurred page two readings once agreed on the same wrong amount. The page keeps the verdict at CANNOT SAY, and the words the readings disagree on are shown (for example `$118,436 / $118,619 / $118,438`).
+- **The model says it cannot read it:** the page stays unreadable.
+
+The three samples on the demo show the three cases. Measured on 22 December 2026, question "Are there any unpaid taxes, and how much?":
+
+| Sample | Page 6 | Before this update | Now |
+|---|---|---|---|
+| Sale agreement | scan on its side, OCR reads it rotated | FOUND, $18,450 | FOUND, $18,450 (unchanged, no vision call) |
+| Page 6 handwritten | OCR returns noise (legibility 0.06) | CANNOT SAY | FOUND, $18,450, 3 of 3 readings agree |
+| Page 6 blurred | nobody can read it | CANNOT SAY | CANNOT SAY, the three readings give three amounts |
+
+Agreement of three readings is evidence, not proof; that is why the page image sits next to every quote. Looking at a page costs about 0.002 USD per reading, only for pages OCR could not read, and it counts against the demo's daily budget (past the budget, pages are not looked at and stay unreadable).
+
 ## NVIDIA Nemotron on Nebius Token Factory
 
 Every model call is a runtime call to the Token Factory inference API (`https://api.tokenfactory.nebius.com/v1`, OpenAI-compatible) with **`nvidia/Nemotron-3.5-Super-VL`**. Until 30 October 2026 it ran on `nvidia/nemotron-3-super-120b-a12b`, which Nebius retires on 9 November 2026; the replacement has the same price and gave the same three verdicts on the three demo cases (FOUND with verified quotes, NOT FOUND, CANNOT SAY). See `app/llm.py`.

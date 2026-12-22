@@ -28,12 +28,16 @@ def cost(prompt_tokens, completion_tokens):
     return prompt_tokens / 1e6 * PRICE_IN + completion_tokens / 1e6 * PRICE_OUT
 
 
-def generate(prompt, as_json=False, timeout=60, counter=None):
+def generate(prompt, as_json=False, timeout=60, counter=None, images=None, temperature=0, max_tokens=1500):
     key = os.environ.get("NEBIUS_API_KEY")
     if not key:
         raise ModelError("NEBIUS_API_KEY is not set")
-    body = {"model": MODEL, "messages": [{"role": "user", "content": prompt}],
-            "temperature": 0, "max_tokens": 1500}   # the model reasons before it answers; leave room
+    content = prompt
+    if images:      # 22.12.2026: the same model reads a page IMAGE (Nemotron 3.5 Super VL is a vision-language model)
+        content = [{"type": "text", "text": prompt}] + [
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64," + b}} for b in images]
+    body = {"model": MODEL, "messages": [{"role": "user", "content": content}],
+            "temperature": temperature, "max_tokens": max_tokens}   # the model reasons before it answers; leave room
     if as_json:
         body["response_format"] = {"type": "json_object"}
     data = json.dumps(body).encode()

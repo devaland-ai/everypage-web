@@ -37,8 +37,10 @@ MAX_Q_CHARS = 300
 SAMPLES = {
     "agreement": {"file": "sale-agreement.pdf", "title": "Sale agreement, 6 pages",
                   "note": "Pages 4 and 5 are scans. Page 6 is a scan lying on its side."},
+    "handwritten": {"file": "sale-agreement-handwritten.pdf", "title": "The same agreement, page 6 handwritten",
+                    "note": "Page 6 is written by hand on patterned paper. OCR returns noise; the vision model reads it three times."},
     "damaged": {"file": "sale-agreement-damaged.pdf", "title": "The same agreement, page 6 blurred",
-                "note": "Page 6 cannot be read by anyone. Watch what the verdict becomes."},
+                "note": "Page 6 cannot be read by anyone. The vision model's three readings disagree, so nothing from it is trusted."},
 }
 
 app = FastAPI(title="EveryPage", docs_url=None, redoc_url=None, openapi_url=None)
@@ -61,11 +63,12 @@ def _ip(request):
 
 def _public(state):
     doc = state.get("doc")
-    pages = [{k: p[k] for k in ("n", "method", "rotation", "legibility", "chars", "status")}
+    pages = [dict({k: p[k] for k in ("n", "method", "rotation", "legibility", "chars", "status")}, vision=p.get("vision"))
              for p in state.get("pages", [])]
     return {"id": state["id"], "name": state["name"], "status": state["status"], "error": state.get("error"),
             "total": state.get("total"), "pages": pages, "sample": state.get("sample", False),
             "readable": doc["readable"] if doc else None, "unreadable": doc["unreadable"] if doc else None,
+            "uncertain": doc.get("uncertain", []) if doc else None,
             "expires_in_min": None if state.get("sample") else max(0, int((state["expires"] - time.time()) / 60))}
 
 
@@ -81,7 +84,12 @@ def _ingest(state):
             def on_page(page, _total):
                 state["pages"].append(page)
 
-            doc = ingest.read_pdf(state["pdf"], on_page=on_page, thumbs_dir=state["dir"], lang=state.get("lang", "en"))
+            _roll_day()
+            vision_ok = state.get("sample") or day["spent"] < DAY_BUDGET     # vision costs money: never past the budget
+            doc = ingest.read_pdf(state["pdf"], on_page=on_page, thumbs_dir=state["dir"], lang=state.get("lang", "en"),
+                                  vision_ok=vision_ok)
+            u = doc.get("usage") or {}
+            day["spent"] += llm.cost(u.get("prompt_tokens", 0), u.get("completion_tokens", 0))
             state["doc"] = doc
             state["status"] = "ready"
         except ValueError as e:

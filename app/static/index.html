@@ -195,9 +195,17 @@ footer .wrap{padding-top:18px}
   function renderPages(d){
     $("docname").textContent=d.name;
     var rows=d.pages.map(function(p){
-      var how=p.method==="ocr"?"scan, read by OCR"+(p.rotation?" (page was rotated "+p.rotation+"°)":""):(p.method==="text-layer"?"text layer":"could not be opened");
+      var v=p.vision||null, how;
+      if(p.method==="vision") how="OCR failed; read by the vision model, "+(p.status==="ok"?v.readings+" of "+v.readings+" readings agree":"readings disagree");
+      else how=p.method==="ocr"?"scan, read by OCR"+(p.rotation?" (page was rotated "+p.rotation+"°)":""):(p.method==="text-layer"?"text layer":"could not be opened");
+      if(v&&v.illegible) how+="; the vision model could not read it either";
+      if(v&&v.error) how+="; the vision model could not be reached";
       var ok=p.status==="ok";
-      return "<tr><td>"+p.n+"</td><td>"+esc(how)+"</td><td>"+p.chars+"</td><td>"+p.legibility.toFixed(2)+"</td><td><span class='pill "+(ok?"ok":"bad")+"'>"+(ok?"read":"could not be read")+"</span></td></tr>";
+      var row="<tr><td>"+p.n+"</td><td>"+esc(how)+"</td><td>"+p.chars+"</td><td>"+p.legibility.toFixed(2)+"</td><td><span class='pill "+(ok?"ok":"bad")+"'>"+(ok?"read":(p.status==="uncertain"?"not trusted":"could not be read"))+"</span></td></tr>";
+      // 22.12.2026: where the vision readings disagree, the person sees on which words, so the doubt is visible, not hidden
+      if(p.status==="uncertain"&&v&&v.disagree&&v.disagree.length)
+        row+="<tr><td></td><td colspan='4' class='small'>The readings disagree on: "+v.disagree.map(function(d){return esc(d.join(" / "))}).join("; ")+". Nothing from this page is used.</td></tr>";
+      return row;
     }).join("");
     if(d.status==="reading"||d.status==="queued"){
       var done=d.pages.length, tot=d.total||"?";
@@ -257,7 +265,7 @@ footer .wrap{padding-top:18px}
       h+="<p class='todo'>On page"+(pages.length>1?"s ":" ")+pages.join(", ")+". Every quote below was checked in code to be on the page it names.</p>";
       why+="<p class='small'><strong>Verified quotes.</strong> Each one was checked in code against the page it names.</p>";
       r.evidence.forEach(function(e){
-        why+="<div class='ev'><img loading='lazy' alt='Preview of page "+e.page+"' src='/api/doc/"+encodeURIComponent(doc.id)+"/page/"+e.page+".png'><div><div class='where'>Page "+e.page+(e.method==="ocr"?" · read by OCR":"")+"</div><blockquote>“"+esc(e.quote)+"”</blockquote></div></div>";
+        why+="<div class='ev'><img loading='lazy' alt='Preview of page "+e.page+"' src='/api/doc/"+encodeURIComponent(doc.id)+"/page/"+e.page+".png'><div><div class='where'>Page "+e.page+(e.method==="ocr"?" · read by OCR":(e.method==="vision"?" · read by the vision model, every reading agrees: check the page image":""))+"</div><blockquote>“"+esc(e.quote)+"”</blockquote></div></div>";
       });
     } else if(r.verdict==="NOT_FOUND"){
       h+="<p class='lead'>It is not in this document.</p>";

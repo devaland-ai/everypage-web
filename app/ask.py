@@ -66,7 +66,8 @@ def _examine(page, question, generate, counter):
             continue
         quotes = r.get("quotes") or ([r["quote"]] if r.get("quote") else [])
         for quote in [q.strip() for q in quotes if isinstance(q, str) and q.strip()][:3]:
-            if quote_on_page(quote, page["text"]):
+            # A page read by the vision model: the quote must be in EVERY independent reading, not just one.
+            if all(quote_on_page(quote, t) for t in (page.get("readings") or [page["text"]])):
                 if quote not in kept:
                     kept.append(quote)
             else:
@@ -134,5 +135,5 @@ def ask(doc, question, generate=None, on_progress=None):
             answer = None     # the verified quotes still stand on their own
     return {"verdict": verdict, "answer": answer, "evidence": evidence, "rejected": rejected,
             "examined": len(readable) - len(failed), "total": doc["total"],
-            "unreadable": doc["unreadable"], "model_failed": failed, "baseline": baseline(doc, evidence),
+            "unreadable": doc["unreadable"], "uncertain": doc.get("uncertain", []), "model_failed": failed, "baseline": baseline(doc, evidence),
             "usage": counter, "cost_usd": round(llm.cost(counter.get("prompt_tokens", 0), counter.get("completion_tokens", 0)), 6)}
