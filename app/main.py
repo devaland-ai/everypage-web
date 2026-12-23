@@ -149,8 +149,7 @@ def index():
 @app.get("/healthz")
 def healthz():
     _roll_day()
-    return {"ok": True, "model": llm.MODEL, "samples_ready": sum(1 for s in docs.values() if s.get("sample") and s["status"] == "ready"),
-            "budget_left_usd": round(max(0.0, DAY_BUDGET - day["spent"]), 4)}
+    return {"ok": True, "samples_ready": sum(1 for s in docs.values() if s.get("sample") and s["status"] == "ready")}
 
 
 @app.get("/api/config")
